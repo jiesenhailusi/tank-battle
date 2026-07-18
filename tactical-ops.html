@@ -87,6 +87,44 @@
   .weapon-slot.active { border-color: rgba(255,255,255,0.6); color: #fff; }
   .weapon-slot.selected { border-color: #f9a825; color: #f9a825; box-shadow: 0 0 8px rgba(249,168,37,0.3); }
 
+  /* ESC Menu */
+  #esc-menu {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.75); display: none;
+    align-items: center; justify-content: center; z-index: 200;
+    flex-direction: column; pointer-events: all;
+  }
+  #esc-menu.show { display: flex; }
+  #esc-menu .menu-title {
+    font-family: 'Orbitron',monospace; font-size: 36px; font-weight: 900;
+    color: #f9a825; letter-spacing: 6px; margin-bottom: 30px;
+    text-shadow: 0 0 20px rgba(249,168,37,0.4);
+  }
+  #esc-menu .menu-btn {
+    width: 260px; padding: 14px 0; margin: 8px 0;
+    font-family: 'Orbitron','Noto Sans SC',monospace; font-size: 16px;
+    letter-spacing: 3px; text-align: center; cursor: pointer;
+    border: 2px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08); color: #ddd;
+    border-radius: 4px; transition: all 0.2s;
+  }
+  #esc-menu .menu-btn:hover {
+    background: rgba(249,168,37,0.2); border-color: #f9a825; color: #f9a825;
+    box-shadow: 0 0 15px rgba(249,168,37,0.2);
+  }
+  #esc-menu .menu-btn.danger { border-color: rgba(255,80,80,0.4); }
+  #esc-menu .menu-btn.danger:hover { background: rgba(255,80,80,0.15); border-color: #ff5050; color: #ff6666; }
+  #esc-menu .menu-hint { margin-top: 20px; color: #666; font-size: 12px; letter-spacing: 2px; }
+
+  /* Spectator */
+  #spectator-bar {
+    position: absolute; top: 0; left: 0; right: 0; padding: 8px 0;
+    background: rgba(244,67,54,0.9); text-align: center;
+    font-size: 13px; letter-spacing: 3px; color: #fff; z-index: 20;
+    display: none; font-weight: 700;
+  }
+  #spectator-bar.show { display: block; }
+
   @media (max-width: 768px) { #blocker .logo { font-size: 36px; } #health-bar { width: 200px; } #minimap-container { width: 120px; height: 120px; } }
 </style>
 </head>
@@ -99,8 +137,8 @@
   <div class="controls-info">
     <span>W A S D</span> 移动 &nbsp;|&nbsp; <span>鼠标</span> 瞄准 &nbsp;|&nbsp; <span>左键</span> 射击<br>
     <span>R</span> 换弹 &nbsp;|&nbsp; <span>1 2 3</span> 切换武器 &nbsp;|&nbsp; <span>E</span> 安放/拆除炸弹<br>
-    <span>Shift</span> 静步 &nbsp;|&nbsp; <span>空格</span> 跳跃 &nbsp;|&nbsp; <span>ESC</span> 释放鼠标<br>
-    <span style="color:#f9a825">先赢5局获胜 | 4局后换边</span>
+    <span>Shift</span> 静步 &nbsp;|&nbsp; <span>ESC</span> 菜单<br>
+    <span style="color:#f9a825">先赢5局获胜 | 4局后换边 | 死后观战</span>
   </div>
 </div>
 
@@ -167,8 +205,8 @@ const BOMB_TIMER = 40;
 const PLANT_TIME = 3.0;
 const DEFUSE_TIME = 5.0;
 const DEFUSE_KIT_TIME = 3.0;
-const ROUND_TIME = 115;
-const FREEZE_TIME = 8;
+const ROUND_TIME = 60;
+const FREEZE_TIME = 5;
 const MAX_ROUNDS = 5;
 const SWAP_AT = 4;
 const PLAYER_COLLISION_RADIUS = 0.35;
@@ -316,168 +354,224 @@ const mats = {
 function createM4A4Model() {
   const g = new THREE.Group();
 
-  // Receiver (main body)
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.35), mats.wpMetal);
-  receiver.position.set(0, 0.02, 0.05);
-  g.add(receiver);
+  // Receiver (main body) - detailed
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 0.35), mats.wpMetal);
+  receiver.position.set(0, 0.02, 0.05); g.add(receiver);
 
-  // Upper receiver rail
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.28), mats.wpPolymer);
-  rail.position.set(0, 0.062, 0.04);
-  g.add(rail);
+  // Upper receiver (slightly different shade)
+  const upperReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.02, 0.32), mats.wpPolymer);
+  upperReceiver.position.set(0, 0.062, 0.04); g.add(upperReceiver);
 
-  // Barrel
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.4, 8), mats.wpBarrel);
-  barrel.rotation.x = Math.PI/2;
-  barrel.position.set(0, 0.03, -0.22);
-  g.add(barrel);
+  // Picatinny rail (top)
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.008, 0.3), mats.wpSlide);
+  rail.position.set(0, 0.076, 0.04); g.add(rail);
 
-  // Handguard / foregrip
-  const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.2), mats.wpPolymer);
-  handguard.position.set(0, 0.005, -0.08);
-  g.add(handguard);
+  // Ejection port
+  const ejectPort = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.06), mat(0x1a1a1a, 0.1, 0.9));
+  ejectPort.position.set(0.02, 0.05, 0.1); g.add(ejectPort);
 
-  // Stock
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.15), mats.wpPolymer);
-  stock.position.set(0, 0.02, 0.225);
-  g.add(stock);
+  // Barrel (thick, detailed)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.45, 10), mats.wpBarrel);
+  barrel.rotation.x = Math.PI/2; barrel.position.set(0, 0.032, -0.24); g.add(barrel);
+
+  // Barrel shroud / delta ring
+  const deltaRing = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.04, 8), mats.wpMetal);
+  deltaRing.rotation.x = Math.PI/2; deltaRing.position.set(0, 0.028, -0.04); g.add(deltaRing);
+
+  // Handguard (quad rail style)
+  const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.22), mats.wpPolymer);
+  handguard.position.set(0, 0.008, -0.1); g.add(handguard);
+
+  // Handguard rails (top)
+  const hgRailTop = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.006, 0.2), mats.wpSlide);
+  hgRailTop.position.set(0, 0.036, -0.1); g.add(hgRailTop);
+
+  // Handguard rails (bottom)
+  const hgRailBot = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.006, 0.2), mats.wpSlide);
+  hgRailBot.position.set(0, -0.02, -0.1); g.add(hgRailBot);
+
+  // Vertical foregrip
+  const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.025), mats.wpGrip);
+  foregrip.position.set(0, -0.06, -0.14); g.add(foregrip);
+
+  // Stock (collapsible CTR style)
+  const stockBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.065, 0.12), mats.wpPolymer);
+  stockBody.position.set(0, 0.022, 0.23); g.add(stockBody);
+
+  // Stock buttpad
+  const buttpad = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.07, 0.015), mats.wpGrip);
+  buttpad.position.set(0, 0.022, 0.295); g.add(buttpad);
 
   // Buffer tube
-  const bufferTube = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.08, 8), mats.wpBarrel);
-  bufferTube.rotation.x = Math.PI/2;
-  bufferTube.position.set(0, 0.04, 0.19);
-  g.add(bufferTube);
+  const bufferTube = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.1, 8), mats.wpBarrel);
+  bufferTube.rotation.x = Math.PI/2; bufferTube.position.set(0, 0.04, 0.18); g.add(bufferTube);
 
-  // Magazine
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.1, 0.04), mats.wpPolymer);
-  mag.position.set(0, -0.065, 0.08);
-  mag.rotation.x = 0.15;
-  g.add(mag);
+  // Charging handle
+  const chHandle = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.03), mats.wpMetal);
+  chHandle.position.set(0, 0.07, 0.18); g.add(chHandle);
 
-  // Grip
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.07, 0.035), mats.wpGrip);
-  grip.position.set(0, -0.045, 0.12);
-  grip.rotation.x = 0.25;
-  g.add(grip);
+  // Magazine (curved PMAG style)
+  const magBody = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.11, 0.04), mats.wpPolymer);
+  magBody.position.set(0, -0.07, 0.08); magBody.rotation.x = 0.12; g.add(magBody);
 
-  // Front sight
-  const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.025, 0.01), mats.wpMetal);
-  frontSight.position.set(0, 0.06, -0.15);
-  g.add(frontSight);
+  const magBase = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.015, 0.045), mats.wpPolymer);
+  magBase.position.set(0, -0.125, 0.09); g.add(magBase);
+
+  // Pistol grip (A2 style)
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.035), mats.wpGrip);
+  grip.position.set(0, -0.048, 0.125); grip.rotation.x = 0.28; g.add(grip);
+
+  // Trigger guard
+  const trigGuard = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 8, Math.PI), mats.wpMetal);
+  trigGuard.position.set(0, -0.018, 0.11); g.add(trigGuard);
+
+  // Front sight (folding)
+  const fsBase = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.025, 0.01), mats.wpMetal);
+  fsBase.position.set(0, 0.044, -0.18); g.add(fsBase);
+  const fsPost = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.02, 0.004), mats.wpMetal);
+  fsPost.position.set(0, 0.062, -0.18); g.add(fsPost);
 
   // Rear sight
-  const rearSight = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.01), mats.wpMetal);
-  rearSight.position.set(0, 0.06, 0.12);
-  g.add(rearSight);
+  const rsBase = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.01), mats.wpMetal);
+  rsBase.position.set(0, 0.076, 0.14); g.add(rsBase);
 
-  // Muzzle
-  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.03, 8), mats.wpBarrel);
-  muzzle.rotation.x = Math.PI/2;
-  muzzle.position.set(0, 0.03, -0.42);
-  g.add(muzzle);
+  // Muzzle device (flash hider)
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.04, 10), mats.wpBarrel);
+  muzzle.rotation.x = Math.PI/2; muzzle.position.set(0, 0.032, -0.46); g.add(muzzle);
 
-  g.userData = {
-    muzzlePos: new THREE.Vector3(0, 0.03, -0.44),
-    type: 'rifle',
-    reloadAnim: { phase:0, active:false }
-  };
+  // Sling mount
+  const slingMount = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 4, 8), mats.wpMetal);
+  slingMount.position.set(0.02, -0.02, 0.24); g.add(slingMount);
+
+  g.userData = { muzzlePos: new THREE.Vector3(0, 0.032, -0.48), type:'rifle', reloadAnim:{phase:0,active:false} };
   return g;
 }
 
 function createUSPSModel() {
   const g = new THREE.Group();
 
-  // Slide
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.15), mats.wpSlide);
-  slide.position.set(0, 0.025, 0.02);
-  g.add(slide);
+  // Slide (serrated top)
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.04, 0.16), mats.wpSlide);
+  slide.position.set(0, 0.025, 0.02); g.add(slide);
+
+  // Slide serrations (rear)
+  for(let i=0; i<6; i++) {
+    const serr = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.005, 0.004), mats.wpMetal);
+    serr.position.set(0, 0.042, 0.05 + i*0.012); g.add(serr);
+  }
 
   // Frame
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.12), mats.wpPolymer);
-  frame.position.set(0, -0.005, 0.01);
-  g.add(frame);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.032, 0.13), mats.wpPolymer);
+  frame.position.set(0, -0.005, 0.01); g.add(frame);
 
   // Barrel
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.08, 8), mats.wpBarrel);
-  barrel.rotation.x = Math.PI/2;
-  barrel.position.set(0, 0.025, -0.1);
-  g.add(barrel);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.09, 10), mats.wpBarrel);
+  barrel.rotation.x = Math.PI/2; barrel.position.set(0, 0.025, -0.11); g.add(barrel);
 
-  // Suppressor (USP-S has one)
-  const suppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.1, 8), mats.wpSuppressor);
-  suppressor.rotation.x = Math.PI/2;
-  suppressor.position.set(0, 0.025, -0.18);
-  g.add(suppressor);
+  // Suppressor (USP-S)
+  const suppressorBody = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.12, 12), mats.wpSuppressor);
+  suppressorBody.rotation.x = Math.PI/2; suppressorBody.position.set(0, 0.025, -0.2); g.add(suppressorBody);
 
-  // Grip
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.035), mats.wpGrip);
-  grip.position.set(0, -0.055, 0.05);
-  grip.rotation.x = 0.2;
-  g.add(grip);
+  const suppressorCap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.015, 12), mats.wpSuppressor);
+  suppressorCap.rotation.x = Math.PI/2; suppressorCap.position.set(0, 0.025, -0.26); g.add(suppressorCap);
 
-  // Trigger guard
-  const trigGuard = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.004, 6, 8, Math.PI), mats.wpMetal);
-  trigGuard.position.set(0, -0.018, 0.03);
-  g.add(trigGuard);
+  // Grip (textured)
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.065, 0.038), mats.wpGrip);
+  grip.position.set(0, -0.058, 0.055); grip.rotation.x = 0.22; g.add(grip);
 
-  // Magazine floor plate
-  const floorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.008, 0.025), mats.wpPolymer);
-  floorPlate.position.set(0, -0.085, 0.05);
-  g.add(floorPlate);
+  // Grip texture lines
+  for(let i=0;i<4;i++){
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.033, 0.003, 0.04), mats.wpPolymer);
+    gl.position.set(0, -0.04 - i*0.012, 0.045 - i*0.003); gl.rotation.x = 0.22; g.add(gl);
+  }
 
-  // Rear sight
-  const rearSight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.008), mats.wpMetal);
-  rearSight.position.set(0, 0.05, 0.07);
-  g.add(rearSight);
+  // Trigger guard (extended)
+  const trigGuard = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 10, Math.PI), mats.wpMetal);
+  trigGuard.position.set(0, -0.018, 0.03); g.add(trigGuard);
 
-  g.userData = {
-    muzzlePos: new THREE.Vector3(0, 0.025, -0.23),
-    type: 'pistol',
-    reloadAnim: { phase:0, active:false }
-  };
+  // Trigger
+  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.02, 0.006), mats.wpMetal);
+  trigger.position.set(0, -0.01, 0.03); g.add(trigger);
+
+  // Mag release
+  const magRelease = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.015, 8), mats.wpMetal);
+  magRelease.rotation.z = Math.PI/2; magRelease.position.set(0.022, -0.04, 0.05); g.add(magRelease);
+
+  // Magazine base
+  const floorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.01, 0.028), mats.wpPolymer);
+  floorPlate.position.set(0, -0.092, 0.055); g.add(floorPlate);
+
+  // Front sight
+  const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.014, 0.008), mats.wpMetal);
+  frontSight.position.set(0, 0.048, -0.06); g.add(frontSight);
+
+  // Rear sight (notch)
+  const rearSight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.01, 0.01), mats.wpMetal);
+  rearSight.position.set(0, 0.05, 0.08); g.add(rearSight);
+
+  // Slide stop lever
+  const slideStop = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.004, 0.006), mats.wpMetal);
+  slideStop.position.set(0.018, -0.005, 0.07); g.add(slideStop);
+
+  g.userData = { muzzlePos: new THREE.Vector3(0, 0.025, -0.27), type:'pistol', reloadAnim:{phase:0,active:false} };
   return g;
 }
 
 function createKnifeModel() {
   const g = new THREE.Group();
 
-  // Blade
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.01, 0.1), mats.wpBlade);
-  blade.position.set(0, 0.01, -0.04);
-  // Sharpen tip
-  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.04, 4), mats.wpBlade);
-  bladeTip.rotation.x = -Math.PI/2;
-  bladeTip.position.set(0, 0.01, -0.1);
-  g.add(blade);
-  g.add(bladeTip);
+  // Blade (tanto style)
+  const bladeBody = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.012, 0.12), mats.wpBlade);
+  bladeBody.position.set(0, 0.012, -0.05); g.add(bladeBody);
 
-  // Blade spine
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.003, 0.09), mats.wpMetal);
-  spine.position.set(0, 0.018, -0.03);
-  g.add(spine);
+  // Blade edge (sharpened)
+  const bladeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.12), mat(0xeeeeee, 0.1, 0.95));
+  bladeEdge.position.set(0, 0.005, -0.05); g.add(bladeEdge);
 
-  // Guard
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02), mats.wpMetal);
-  guard.position.set(0, 0.005, 0.02);
-  g.add(guard);
+  // Tanto tip
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.05, 4), mats.wpBlade);
+  tip.rotation.x = -Math.PI/2; tip.position.set(0, 0.012, -0.125); g.add(tip);
 
-  // Handle
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.08, 8), mats.wpHandle);
-  handle.rotation.x = Math.PI/2;
-  handle.position.set(0, 0, 0.065);
-  g.add(handle);
+  // Blade spine (thick)
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.11), mats.wpMetal);
+  spine.position.set(0, 0.02, -0.04); g.add(spine);
 
-  // Pommel
-  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.015, 8), mats.wpMetal);
-  pommel.rotation.x = Math.PI/2;
-  pommel.position.set(0, 0, 0.11);
-  g.add(pommel);
+  // Blood groove
+  const groove = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.003, 0.08), mat(0x555555, 0.2, 0.9));
+  groove.position.set(0, 0.014, -0.03); g.add(groove);
 
-  g.userData = {
-    muzzlePos: new THREE.Vector3(0, 0, -0.12),
-    type: 'knife',
-    reloadAnim: { phase:0, active:false }
-  };
+  // Guard (finger guard, dual-sided)
+  const guardTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.022), mats.wpMetal);
+  guardTop.position.set(0, 0.014, 0.02); g.add(guardTop);
+
+  const guardBot = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.018), mats.wpMetal);
+  guardBot.position.set(0, -0.005, 0.02); g.add(guardBot);
+
+  // Handle (ergonomic with finger grooves)
+  const handleCore = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.1, 10), mats.wpHandle);
+  handleCore.rotation.x = Math.PI/2; handleCore.position.set(0, 0.002, 0.075); g.add(handleCore);
+
+  // Finger grooves on handle (3 rings)
+  for(let i=0;i<3;i++){
+    const fg = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.003, 6, 12), mats.wpHandle);
+    fg.position.set(0, 0.002, 0.05 + i*0.02); fg.rotation.x = Math.PI/2; g.add(fg);
+  }
+
+  // Handle wrap texture (paracord)
+  const wrap1 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 10), mat(0x2a1a0a, 0.7, 0.05));
+  wrap1.rotation.x = Math.PI/2; wrap1.position.set(0, 0.002, 0.06); g.add(wrap1);
+  const wrap2 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 10), mat(0x2a1a0a, 0.7, 0.05));
+  wrap2.rotation.x = Math.PI/2; wrap2.position.set(0, 0.002, 0.09); g.add(wrap2);
+
+  // Pommel (glass breaker)
+  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.018, 10), mats.wpMetal);
+  pommel.rotation.x = Math.PI/2; pommel.position.set(0, 0.002, 0.13); g.add(pommel);
+
+  // Lanyard hole
+  const lanyardHole = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.003, 4, 8), mats.wpMetal);
+  lanyardHole.position.set(0, 0.018, 0.13); g.add(lanyardHole);
+
+  g.userData = { muzzlePos: new THREE.Vector3(0, 0.012, -0.15), type:'knife', reloadAnim:{phase:0,active:false} };
   return g;
 }
 
@@ -1241,6 +1335,7 @@ function startNewRound() {
   if(bombEntity){ scene.remove(bombEntity); bombEntity=null; }
   playerHP=100; playerArmor=100;
   playerInteracting=false; interactProgress=0; interactTarget=null;
+  document.getElementById('spectator-bar').classList.remove('show');
 
   weaponStates.rifle.ammo=30; weaponStates.rifle.reserve=90; weaponStates.rifle.reloading=false;
   weaponStates.pistol.ammo=12; weaponStates.pistol.reserve=36; weaponStates.pistol.reloading=false;
@@ -1338,7 +1433,8 @@ function damagePlayer(amount, headshot) {
   di.classList.add('show'); setTimeout(()=>di.classList.remove('show'), 300);
   if(headshot) sfxHeadshot(); else sfxHit();
   if(playerHP<=0) {
-    playerHP=0; showCenterMessage('你已被击杀', 2000);
+    playerHP=0; showCenterMessage('你已被击杀 · 观战中', 0);
+    document.getElementById('spectator-bar').classList.add('show');
   }
   updateHUD();
 }
@@ -1694,11 +1790,11 @@ function gameLoop() {
   const delta = Math.min(clock.getDelta(), 0.1);
 
   if(isLocked && gameStarted && !matchOver) {
+    // Always allow camera rotation (including spectator mode)
     euler.y -= mouseDX * 0.002;
     euler.x -= mouseDY * 0.002;
     euler.x = Math.max(-PI_2*0.8, Math.min(PI_2*0.7, euler.x));
     mouseDX = 0; mouseDY = 0;
-
     camera.quaternion.setFromEuler(new THREE.Euler(euler.x, euler.y, 0, 'YXZ'));
 
     if(playerHP > 0) {
@@ -1729,12 +1825,17 @@ function gameLoop() {
       checkInteractions();
       updateInteraction(delta);
       if(mouseDown) playerShoot();
+    } else {
+      // Spectator mode - dead player can freely spectate
+      // Camera stays at death position, can rotate
+      document.getElementById('spectator-bar').classList.add('show');
     }
 
     updateReload(delta);
     updateWeaponAnim(delta);
     if(roundPhase!==ROUND_PHASE.END) updateRound(delta);
 
+    // Bots keep fighting regardless of player state
     for(const bot of bots) {
       if(bot.alive && (roundPhase===ROUND_PHASE.LIVE||roundPhase===ROUND_PHASE.BOMB)) bot.update(delta);
     }
@@ -1758,13 +1859,46 @@ function gameLoop() {
   renderer.render(scene, camera);
 }
 
+// ── ESC MENU ──
+let escMenuOpen = false;
+
+function toggleEscMenu() {
+  escMenuOpen = !escMenuOpen;
+  const menu = document.getElementById('esc-menu');
+  if(escMenuOpen) {
+    document.exitPointerLock();
+    menu.classList.add('show');
+  } else {
+    menu.classList.remove('show');
+    renderer.domElement.requestPointerLock();
+  }
+}
+
+function restartMatch() {
+  escMenuOpen = false;
+  document.getElementById('esc-menu').classList.remove('show');
+  document.getElementById('round-end').style.display = 'none';
+  document.getElementById('match-end').style.display = 'none';
+  document.getElementById('spectator-bar').classList.remove('show');
+  ctMatchScore = 0; tMatchScore = 0; totalRoundsPlayed = 0;
+  matchOver = false;
+  currentWeapon = 'rifle';
+  updateHUD();
+  startNewRound();
+  renderer.domElement.requestPointerLock();
+}
+
 // ── EVENTS ──
 function setupEvents() {
   const blocker=document.getElementById('blocker');
   blocker.addEventListener('click',()=>{ initAudio(); renderer.domElement.requestPointerLock(); });
   document.addEventListener('pointerlockchange',()=>{
     isLocked=document.pointerLockElement===renderer.domElement;
-    blocker.style.display=isLocked?'none':'flex';
+    if(escMenuOpen) {
+      blocker.style.display='none';
+    } else {
+      blocker.style.display=isLocked?'none':'flex';
+    }
   });
   document.addEventListener('mousemove',(e)=>{ if(isLocked){ mouseDX+=e.movementX; mouseDY+=e.movementY; } });
   document.addEventListener('mousedown',(e)=>{ if(isLocked&&e.button===0) mouseDown=true; });
@@ -1775,7 +1909,7 @@ function setupEvents() {
     if(e.key==='2') switchWeapon(2);
     if(e.key==='3') switchWeapon(3);
     if(e.key.toLowerCase()==='r') playerReload();
-    if(e.key==='Escape') document.exitPointerLock();
+    if(e.key==='Escape') { toggleEscMenu(); }
   });
   document.addEventListener('keyup',(e)=>{ keys[e.key.toLowerCase()]=false; });
   window.addEventListener('resize',()=>{
@@ -1784,6 +1918,14 @@ function setupEvents() {
     renderer.setSize(window.innerWidth,window.innerHeight);
   });
   document.addEventListener('contextmenu',e=>e.preventDefault());
+
+  // ESC Menu buttons
+  document.getElementById('btn-resume').addEventListener('click',()=>{
+    toggleEscMenu();
+  });
+  document.getElementById('btn-restart').addEventListener('click',()=>{
+    restartMatch();
+  });
 }
 
 // ── INIT ──
@@ -1819,5 +1961,14 @@ function init() {
 
 init();
 </script>
+<div id="esc-menu">
+  <div class="menu-title">暂停菜单</div>
+  <div class="menu-btn" id="btn-resume">▶  继续游戏</div>
+  <div class="menu-btn" id="btn-restart">↻  重新开始比赛</div>
+  <div class="menu-hint">按 ESC 返回游戏</div>
+</div>
+
+<div id="spectator-bar">🔴 你已被击杀 · 观战中 · BOT 继续对局</div>
+
 </body>
 </html>
