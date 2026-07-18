@@ -1,4 +1,5 @@
 # 忽略该目录下所有其他文件
 *
 !tank-battle.html
+!tactical-ops.html
 !.gitignore
