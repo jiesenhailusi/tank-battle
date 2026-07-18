@@ -813,11 +813,11 @@ function buildMap() {
   // Spawn markers
   const ctMark = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 0.05, 16),
     new THREE.MeshStandardMaterial({ color:0x1a73e8, emissive:0x0a3368, emissiveIntensity:0.3 }));
-  ctMark.position.set(-40, 0.03, -45); ctMark.userData = { isCTSpawn:true }; scene.add(ctMark);
+  ctMark.position.set(-42, 0.03, -52); ctMark.userData = { isCTSpawn:true }; scene.add(ctMark);
 
   const tMark = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 0.05, 16),
     new THREE.MeshStandardMaterial({ color:0xd93025, emissive:0x401010, emissiveIntensity:0.3 }));
-  tMark.position.set(40, 0.03, 42); tMark.userData = { isTSpawn:true }; scene.add(tMark);
+  tMark.position.set(42, 0.03, 50); tMark.userData = { isTSpawn:true }; scene.add(tMark);
 }
 
 // ── WAYPOINTS ──
@@ -1342,15 +1342,15 @@ function startNewRound() {
   if(currentWeapon!=='rifle') switchWeaponDisplay('rifle');
 
   const spawnPos = playerTeam===TEAM.CT
-    ? new THREE.Vector3(-40, 1.7, -42)
-    : new THREE.Vector3(38, 1.7, 40);
+    ? new THREE.Vector3(-42, 1.7, -52)
+    : new THREE.Vector3(42, 1.7, 50);
   camera.position.copy(spawnPos);
-  euler.y = playerTeam===TEAM.CT ? Math.PI/4 : -Math.PI*3/4;
+  euler.y = playerTeam===TEAM.CT ? Math.PI/4 : Math.PI + Math.PI/4;
 
   bots.forEach(b=>b.dispose()); bots=[];
 
-  const ctSpawn=new THREE.Vector3(-38, 0, -40);
-  const tSpawn=new THREE.Vector3(38, 0, 40);
+  const ctSpawn=new THREE.Vector3(-42, 0, -50);
+  const tSpawn=new THREE.Vector3(42, 0, 48);
 
   for(let i=0;i<3;i++) {
     const pos=ctSpawn.clone(); pos.x+=(Math.random()-0.5)*8; pos.z+=(Math.random()-0.5)*8;
@@ -1790,73 +1790,80 @@ function gameLoop() {
   const delta = Math.min(clock.getDelta(), 0.1);
 
   if(isLocked && gameStarted && !matchOver) {
-    // Always allow camera rotation (including spectator mode)
-    euler.y -= mouseDX * 0.002;
-    euler.x -= mouseDY * 0.002;
-    euler.x = Math.max(-PI_2*0.8, Math.min(PI_2*0.7, euler.x));
-    mouseDX = 0; mouseDY = 0;
-    camera.quaternion.setFromEuler(new THREE.Euler(euler.x, euler.y, 0, 'YXZ'));
+    try {
+      // Always allow camera rotation (including spectator mode)
+      euler.y -= mouseDX * 0.002;
+      euler.x -= mouseDY * 0.002;
+      euler.x = Math.max(-PI_2*0.8, Math.min(PI_2*0.7, euler.x));
+      mouseDX = 0; mouseDY = 0;
+      camera.quaternion.setFromEuler(new THREE.Euler(euler.x, euler.y, 0, 'YXZ'));
 
-    if(playerHP > 0) {
-      const moveDir = new THREE.Vector3();
-      const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); fwd.y=0; fwd.normalize();
-      const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion); right.y=0; right.normalize();
+      if(playerHP > 0) {
+        const moveDir = new THREE.Vector3();
+        const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); fwd.y=0; fwd.normalize();
+        const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion); right.y=0; right.normalize();
 
-      const speed = keys['shift'] ? 2.5 : 6.5;
-      if(keys['w']) moveDir.add(fwd);
-      if(keys['s']) moveDir.sub(fwd);
-      if(keys['a']) moveDir.sub(right);
-      if(keys['d']) moveDir.add(right);
+        const speed = keys['shift'] ? 2.5 : 6.5;
+        if(keys['w']) moveDir.add(fwd);
+        if(keys['s']) moveDir.sub(fwd);
+        if(keys['a']) moveDir.sub(right);
+        if(keys['d']) moveDir.add(right);
 
-      if(moveDir.length() > 0) {
-        moveDir.normalize();
-        const moveDist = speed * delta;
-        const result = checkCollision(camera.position, moveDir, moveDist);
-        if(!result.blocked || result.distance > 0.3) {
-          const actualDist = result.blocked ? Math.max(0.2, result.distance - 0.3) : moveDist;
-          camera.position.x += moveDir.x * actualDist;
-          camera.position.z += moveDir.z * actualDist;
+        if(moveDir.length() > 0) {
+          moveDir.normalize();
+          const moveDist = speed * delta;
+          const result = checkCollision(camera.position, moveDir, moveDist);
+          if(!result.blocked || result.distance > 0.3) {
+            const actualDist = result.blocked ? Math.max(0.2, result.distance - 0.3) : moveDist;
+            camera.position.x += moveDir.x * actualDist;
+            camera.position.z += moveDir.z * actualDist;
+          }
+          camera.position.y = 1.7 + Math.sin(performance.now()*0.01)*0.03;
+        } else {
+          camera.position.y = 1.7;
         }
-        camera.position.y = 1.7 + Math.sin(performance.now()*0.01)*0.03;
+
+        checkInteractions();
+        updateInteraction(delta);
+        if(mouseDown) playerShoot();
       } else {
-        camera.position.y = 1.7;
+        // Spectator: player is dead, bots still fight
+        document.getElementById('spectator-bar').classList.add('show');
       }
 
-      checkInteractions();
-      updateInteraction(delta);
-      if(mouseDown) playerShoot();
-    } else {
-      // Spectator mode - dead player can freely spectate
-      // Camera stays at death position, can rotate
-      document.getElementById('spectator-bar').classList.add('show');
-    }
+      updateReload(delta);
+      updateWeaponAnim(delta);
+      if(roundPhase!==ROUND_PHASE.END) updateRound(delta);
 
-    updateReload(delta);
-    updateWeaponAnim(delta);
-    if(roundPhase!==ROUND_PHASE.END) updateRound(delta);
-
-    // Bots keep fighting regardless of player state
-    for(const bot of bots) {
-      if(bot.alive && (roundPhase===ROUND_PHASE.LIVE||roundPhase===ROUND_PHASE.BOMB)) bot.update(delta);
-    }
-
-    for(let i=effects.length-1;i>=0;i--) {
-      const e=effects[i]; e.life-=delta;
-      if(e.particle&&e.mesh.userData.vel) {
-        e.mesh.position.x+=e.mesh.userData.vel.x*delta;
-        e.mesh.position.y+=e.mesh.userData.vel.y*delta;
-        e.mesh.position.z+=e.mesh.userData.vel.z*delta;
-        e.mesh.userData.vel.y-=9.8*delta;
-        e.mesh.material.opacity=e.life/1.5; e.mesh.material.transparent=true;
+      // Bots keep fighting regardless of player state
+      for(const bot of bots) {
+        if(bot.alive && (roundPhase===ROUND_PHASE.LIVE||roundPhase===ROUND_PHASE.BOMB)) bot.update(delta);
       }
-      if(e.life<=0) { scene.remove(e.mesh); effects.splice(i,1); }
-    }
 
-    updateHUD();
-    updateMinimap();
+      for(let i=effects.length-1;i>=0;i--) {
+        const e=effects[i]; e.life-=delta;
+        if(e.particle&&e.mesh.userData&&e.mesh.userData.vel) {
+          e.mesh.position.x+=e.mesh.userData.vel.x*delta;
+          e.mesh.position.y+=e.mesh.userData.vel.y*delta;
+          e.mesh.position.z+=e.mesh.userData.vel.z*delta;
+          e.mesh.userData.vel.y-=9.8*delta;
+          e.mesh.material.opacity=e.life/1.5; e.mesh.material.transparent=true;
+        }
+        if(e.life<=0) { scene.remove(e.mesh); effects.splice(i,1); }
+      }
+
+      updateHUD();
+      updateMinimap();
+    } catch(err) {
+      // Prevent a single frame error from stopping the entire game
+      console.warn('Game loop error:', err.message);
+    }
   }
 
-  renderer.render(scene, camera);
+  // Always render, even outside the game logic
+  if(renderer && scene && camera) {
+    renderer.render(scene, camera);
+  }
 }
 
 // ── ESC MENU ──
@@ -1934,7 +1941,8 @@ function init() {
   buildMap();
   createWaypoints();
 
-  camera.position.set(-40, 1.7, -42);
+  camera.position.set(-42, 1.7, -52);
+  euler.y = Math.PI/4;
 
   roundPhase=ROUND_PHASE.FREEZE; roundTimer=FREEZE_TIME; bombTimer=BOMB_TIMER;
   bombPlanted=false; ctMatchScore=0; tMatchScore=0; totalRoundsPlayed=0;
@@ -1942,7 +1950,7 @@ function init() {
   // Initial weapon model
   switchWeaponModel('rifle');
 
-  const ctSpawn=new THREE.Vector3(-38,0,-40), tSpawn=new THREE.Vector3(38,0,40);
+  const ctSpawn=new THREE.Vector3(-42,0,-50), tSpawn=new THREE.Vector3(42,0,48);
   for(let i=0;i<3;i++) {
     const p=ctSpawn.clone(); p.x+=(Math.random()-0.5)*8; p.z+=(Math.random()-0.5)*8;
     const bot=new Bot(TEAM.CT,p,'rifle'); bot.hasDefuseKit=(i===0); bots.push(bot);
